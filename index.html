@@ -1,0 +1,1065 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Seguimiento de mirada en tiempo real con tu cámara, hasta cuatro personas y calibración por participante.">
+<meta name="theme-color" content="#111414">
+<title>Enfoque · Seguimiento de mirada</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #111414;
+    color: #eff3ef;
+    --panel: #191c1c;
+    --border: #303735;
+    --muted: #a8b1ab;
+    --soft: #bec8c1;
+    --accent: #d7fb8b;
+    --accent-ink: #182108;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-width: 280px; }
+  [hidden] { display: none !important; }
+  button, select { font: inherit; }
+  button, select, input { accent-color: var(--accent); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  button { cursor: pointer; }
+  button:disabled, select:disabled { opacity: .43; cursor: default; }
+  .wrap { width: min(1360px, calc(100% - 80px)); margin-inline: auto; }
+  .top { border-bottom: 1px solid #2b312e; }
+  .top-inner { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 11px; font-weight: 750; font-size: 1.17rem; letter-spacing: -.04em; }
+  .mark { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
+  .eye { width: 19px; height: 12px; border: 1.6px solid currentColor; border-radius: 70% 70% 70% 70% / 85% 85% 85% 85%; display: grid; place-items: center; }
+  .eye::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .privacy { color: var(--soft); font-size: .83rem; display: flex; align-items: center; gap: 8px; }
+  .lock { width: 11px; height: 9px; border: 1px solid; border-radius: 2px; display: inline-block; position: relative; margin-top: 4px; }
+  .lock::before { content: ""; position: absolute; border: 1px solid; border-bottom: 0; border-radius: 6px 6px 0 0; width: 5px; height: 4px; left: 1px; top: -5px; }
+  .intro { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin: 30px 0 24px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(2rem, 4.4vw, 3.3rem); letter-spacing: -.062em; line-height: 1.04; font-weight: 720; }
+  .intro p { margin-top: 10px; color: var(--muted); font-size: .96rem; line-height: 1.5; }
+  .status { flex: none; align-self: end; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 40px; padding: 8px 12px; font-weight: 650; font-size: .79rem; color: var(--soft); }
+  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #8a9691; }
+  .status[data-state="live"] { color: var(--accent); }
+  .status[data-state="live"]::before { background: var(--accent); box-shadow: 0 0 9px #d7fb8b65; }
+  .status[data-state="loading"]::before { background: #ffcc83; }
+  .status[data-state="error"]::before { background: #ffa99a; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(278px, 320px); gap: 16px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 17px; overflow: hidden; }
+  .panel-head { min-height: 55px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h2 { font-size: .94rem; font-weight: 680; letter-spacing: -.014em; }
+  .head-title { display: flex; align-items: center; gap: 9px; }
+  .video-icon { width: 15px; height: 11px; border: 1.5px solid currentColor; border-radius: 3px; display: inline-block; position: relative; margin-right: 4px; flex: none; }
+  .video-icon::after { content: ""; width: 5px; height: 7px; border: 1.5px solid currentColor; border-radius: 2px; position: absolute; top: 0; right: -6px; }
+  .expand { width: 36px; min-height: 32px; border: 1px solid var(--border); border-radius: 8px; color: var(--soft); background: transparent; display: grid; place-items: center; flex: none; }
+  .expand:hover { color: #fff; background: #272e2a; }
+  .expand-icon, .frame-corners {
+    background: linear-gradient(currentColor,currentColor) left top,linear-gradient(currentColor,currentColor) left top,
+      linear-gradient(currentColor,currentColor) right top,linear-gradient(currentColor,currentColor) right top,
+      linear-gradient(currentColor,currentColor) left bottom,linear-gradient(currentColor,currentColor) left bottom,
+      linear-gradient(currentColor,currentColor) right bottom,linear-gradient(currentColor,currentColor) right bottom;
+    background-repeat: no-repeat;
+    background-size: 5px 1.5px,1.5px 5px,5px 1.5px,1.5px 5px,5px 1.5px,1.5px 5px,5px 1.5px,1.5px 5px;
+    width: 13px; height: 13px;
+  }
+  .stage { position: relative; isolation: isolate; min-height: 320px; height: clamp(370px, 57vh, 660px); margin: 0 8px; overflow: hidden; border: 1px solid #2b3430; border-radius: 11px; background: #0b0e0e; }
+  .stage video, .stage canvas { position: absolute; width: 100%; height: 100%; inset: 0; }
+  .stage video { object-fit: contain; }
+  .stage video.mirrored { transform: scaleX(-1); }
+  .stage canvas { pointer-events: none; }
+  .idle { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; background:
+    radial-gradient(ellipse at 50% 48%, #22342590 0%, #121817bf 45%, #0e1313 95%),
+    repeating-linear-gradient(0deg, transparent 0 35px, #91a89b17 35px 36px),
+    repeating-linear-gradient(90deg, transparent 0 35px, #91a89b17 35px 36px); }
+  .frame-corners { position: absolute; inset: 15px; width: auto; height: auto; color: #697e72; background-size: 17px 1px,1px 17px,17px 1px,1px 17px,17px 1px,1px 17px,17px 1px,1px 17px; }
+  .idle-inner { position: relative; display: grid; justify-items: center; gap: 9px; max-width: 330px; }
+  .reticle { position: relative; width: 114px; height: 114px; border: 1px solid #aee57c51; border-radius: 50%; display: grid; place-items: center; color: #d7fb8b; margin-bottom: 12px; box-shadow: 0 0 34px #aee57c0c; }
+  .reticle::before { content: ""; position: absolute; inset: 11px; border: 1px dashed #aee57c54; border-radius: 50%; }
+  .reticle::after { content: ""; position: absolute; inset: -7px; border: 1px solid #aee57c1a; border-radius: 50%; }
+  .reticle .eye { width: 43px; height: 27px; border-width: 1.5px; rotate: -12deg; }
+  .reticle .eye::after { width: 10px; height: 10px; box-shadow: 0 0 12px #d7fb8b66; }
+  .reticle i { position: absolute; top: 12px; right: 13px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px #d7fb8b88; }
+  .idle strong { font-size: 1.35rem; letter-spacing: -.035em; }
+  .idle p { color: var(--soft); font-size: .91rem; line-height: 1.55; }
+  .feed-hint { position: absolute; left: 12px; bottom: 12px; padding: 7px 10px; border-radius: 7px; background: #101716e8; color: #d6dfd8; font-size: .77rem; max-width: calc(100% - 24px); }
+  .toolbar { min-height: 66px; padding: 11px 14px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .btn { display: inline-flex; justify-content: center; align-items: center; gap: 9px; min-height: 40px; border-radius: 9px; padding: 7px 13px; border: 1px solid var(--border); background: #242a27; color: #f0f4ef; font-weight: 650; font-size: .83rem; }
+  .btn:not(:disabled):hover { background: #303833; }
+  .primary { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+  .primary:not(:disabled):hover { background: #e6ffad; }
+  .fps { margin-left: auto; color: var(--muted); font-size: .77rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sidebar { display: grid; gap: 12px; }
+  .side-head { border-bottom: 1px solid #2d3431; }
+  .count { min-width: 36px; padding: 4px 7px; text-align: center; border-radius: 6px; background: #242b27; color: #c7d1ca; font-variant-numeric: tabular-nums; font-size: .73rem; }
+  .participants { display: grid; gap: 7px; padding: 10px; }
+  .empty { color: var(--muted); font-size: .85rem; padding: 9px 6px; line-height: 1.45; }
+  .participant { display: grid; grid-template-columns: 11px minmax(0,1fr) auto; align-items: start; gap: 8px; padding: 8px; border: 1px solid #343c37; border-radius: 9px; background: #1e2421; }
+  .person-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--person); margin-top: 5px; }
+  .person-name { font-size: .82rem; font-weight: 650; display: block; }
+  .person-note { display: block; color: var(--soft); font-size: .73rem; margin-top: 3px; line-height: 1.4; overflow-wrap: anywhere; }
+  .participant .btn { min-height: 31px; padding: 4px 7px; font-size: .71rem; }
+  .map-wrap { padding: 0 12px 11px; }
+  .map { position: relative; height: 117px; border: 1px solid #35413a; border-radius: 8px; overflow: hidden; background-color: #141a17;
+    background-image: linear-gradient(#7f9b8611 1px,transparent 1px),linear-gradient(90deg,#7f9b8611 1px,transparent 1px);
+    background-size: 16.66% 25%; background-position: center; }
+  .map::before, .map::after { content: ""; position: absolute; background: #627b6a60; pointer-events: none; }
+  .map::before { left: 50%; top: 0; bottom: 0; width: 1px; }
+  .map::after { top: 50%; left: 0; right: 0; height: 1px; }
+  .map > canvas { position: absolute; display: block; width: 100%; height: 100%; z-index: 1; }
+  .map-caption { color: var(--muted); font-size: .76rem; margin-top: 8px; line-height: 1.4; }
+  .camera-controls { padding: 0 14px 9px; }
+  .device { display: grid; gap: 6px; color: var(--soft); font-size: .78rem; padding-bottom: 9px; }
+  select { width: 100%; min-height: 37px; border: 1px solid #363f39; color: #edf3ee; background: #222924; border-radius: 8px; padding: 5px 8px; font-size: .82rem; }
+  .toggle { min-height: 35px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #303833; font-size: .84rem; color: #e0e7e1; cursor: pointer; position: relative; }
+  .toggle input { position: absolute; right: 1px; width: 35px; height: 20px; margin: 0; opacity: 0; }
+  .switch { width: 33px; height: 19px; border: 1px solid #607067; background: #303a34; border-radius: 20px; position: relative; pointer-events: none; flex: none; }
+  .switch::after { content: ""; position: absolute; width: 11px; height: 11px; top: 3px; left: 3px; background: #c5d0c8; border-radius: 50%; transition: transform .15s; }
+  input:checked + .switch { background: var(--accent); border-color: var(--accent); }
+  input:checked + .switch::after { background: #21331c; transform: translateX(14px); }
+  input:focus-visible + .switch { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .notice { margin: 16px 0 0; padding: 12px 14px; background: #352523; color: #ffded5; border: 1px solid #68453f; border-radius: 9px; font-size: .87rem; }
+  .footer { color: var(--muted); font-size: .79rem; line-height: 1.55; padding: 16px 0 24px; }
+  body.theater { overflow: hidden; }
+  .camera-panel.theater { position: fixed; inset: 0; z-index: 5; border-radius: 0; display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+  .camera-panel.theater .stage { height: auto; min-height: 0; }
+  .calibrate { position: fixed; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; inset: 0; padding: 0; border: 0; background: #131a17; color: #eff5f0; overflow: hidden; }
+  .calibrate::backdrop { background: #131a17; }
+  .cal-bar { position: absolute; display: flex; align-items: center; justify-content: space-between; left: 16px; right: 16px; top: max(10px, env(safe-area-inset-top)); gap: 10px; }
+  .cal-bar strong { font-size: .9rem; }
+  .cal-note { position: absolute; left: 12px; right: 12px; bottom: max(9px, env(safe-area-inset-bottom)); color: #d1dcd3; font-size: .8rem; text-align: center; }
+  .cal-target { position: absolute; display: grid; place-items: center; width: 43px; height: 43px; border-radius: 50%; border: 1px solid #d7fb8b65; transform: translate(-50%,-50%); box-shadow: 0 0 30px #d7fb8b25; }
+  .cal-target::after { content: ""; border-radius: 50%; width: 10px; height: 10px; background: var(--accent); }
+  .cal-target.waiting { border-style: dashed; opacity: .75; }
+  .cal-intro { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: min(420px, calc(100% - 32px)); text-align: center; }
+  .cal-intro h2 { font-size: 1.5rem; }
+  .cal-intro p { margin: 10px 0 18px; line-height: 1.55; color: var(--soft); font-size: .92rem; }
+  @media (max-width: 1050px) { .wrap { width: calc(100% - 40px); } }
+  @media (max-width: 760px) {
+    .wrap { width: calc(100% - 26px); }
+    .top-inner { min-height: 56px; }
+    .intro { align-items: start; margin: 22px 0 16px; flex-direction: column; gap: 12px; }
+    .intro p { margin-top: 6px; }
+    .status { align-self: start; }
+    .layout { grid-template-columns: minmax(0,1fr); }
+    .stage { height: clamp(310px, 56svh, 490px); min-height: 260px; }
+    .sidebar { grid-template-columns: repeat(auto-fit, minmax(min(100%,235px),1fr)); }
+    .map { height: 132px; }
+  }
+  @media (max-width: 350px) { .privacy { font-size: .74rem; } .fps { margin-left: 0; } }
+  @media (prefers-reduced-motion: reduce) { *, *::after { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand"><span class="mark" aria-hidden="true"><span class="eye"></span></span>Enfoque</div>
+    <span class="privacy"><span class="lock" aria-hidden="true"></span> Procesamiento local</span>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div><h1>Seguimiento de mirada</h1><p>Visualiza hacia dónde mira cada persona en tiempo real.</p></div>
+    <div id="status" class="status" role="status" data-state="idle">Cámara apagada</div>
+  </div>
+  <p id="notice" class="notice" role="alert" hidden></p>
+  <div class="layout">
+    <section class="panel camera-panel" id="camera-panel" aria-labelledby="camera-title">
+      <div class="panel-head">
+        <h2 class="head-title" id="camera-title"><span class="video-icon" aria-hidden="true"></span> Vista de cámara</h2>
+        <button class="expand" id="expand" type="button" aria-label="Ampliar cámara" title="Ampliar cámara" aria-pressed="false"><span class="expand-icon" aria-hidden="true"></span></button>
+      </div>
+      <div class="stage" id="stage">
+        <video id="video" class="mirrored" playsinline muted hidden></video>
+        <canvas id="overlay" aria-hidden="true" hidden></canvas>
+        <div class="idle" id="idle">
+          <div class="frame-corners" aria-hidden="true"></div>
+          <div class="idle-inner">
+            <span class="reticle" aria-hidden="true"><span class="eye"></span><i></i></span>
+            <strong id="idle-title">Cámara apagada</strong>
+            <p id="idle-copy">Activa la cámara para ver las líneas de mirada sobre el video.</p>
+          </div>
+        </div>
+        <div id="feed-hint" class="feed-hint" hidden></div>
+      </div>
+      <div class="toolbar">
+        <button id="start" class="btn primary" type="button"><span class="video-icon" aria-hidden="true"></span>Activar cámara</button>
+        <button id="stop" class="btn" type="button" disabled>Apagar cámara</button>
+        <span class="fps" id="fps">— análisis/s</span>
+      </div>
+    </section>
+    <aside class="sidebar" aria-label="Participantes y cámara">
+      <section class="panel" aria-labelledby="people-title">
+        <div class="panel-head side-head"><h2 id="people-title">Participantes</h2><span class="count" id="count">0 / 4</span></div>
+        <div class="participants" id="participants"><p class="empty" id="empty">Activa la cámara para detectar hasta cuatro personas.</p></div>
+      </section>
+      <section class="panel" aria-labelledby="map-title">
+        <div class="panel-head"><h2 id="map-title">Mapa de pantalla</h2></div>
+        <div class="map-wrap">
+          <div class="map" id="map"><canvas id="map-canvas" aria-hidden="true"></canvas></div>
+          <p class="map-caption" id="map-caption">Calibra a un participante para ver su mirada aquí.</p>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="controls-title">
+        <div class="panel-head"><h2 id="controls-title">Ajustes de cámara</h2></div>
+        <div class="camera-controls">
+          <label class="device">Dispositivo
+            <select id="device" aria-label="Dispositivo de cámara"><option value="">Cámara predeterminada</option></select>
+          </label>
+          <label class="toggle">Vista espejo<input id="mirror" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+          <label class="toggle">Estela de mirada<input id="trail" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+          <label class="toggle">Marcas en los ojos<input id="eyes" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <p class="footer">La cámara estima la dirección de los ojos. La calibración estima zonas de esta pantalla. Usa el seguimiento con el consentimiento de quienes aparezcan. El video se analiza en el navegador y no se guarda ni se envía.</p>
+</main>
+<dialog id="cal-dialog" class="calibrate" aria-labelledby="cal-heading">
+  <div class="cal-bar">
+    <strong id="cal-heading">Calibración de pantalla</strong>
+    <button class="btn" id="cancel-cal" type="button">Cancelar</button>
+  </div>
+  <div class="cal-intro" id="cal-intro">
+    <h2>Mira cada punto</h2>
+    <p>Colócate de frente y mantén la cabeza lo más quieta posible. Sigue cada punto con los ojos hasta que se mueva. Verás 9 puntos de calibración y 2 de comprobación.</p>
+    <button class="btn primary" id="begin-cal" type="button">Comenzar</button>
+  </div>
+  <div class="cal-target" id="cal-target" hidden aria-hidden="true"></div>
+  <p class="cal-note" id="cal-note" role="status"></p>
+</dialog>
+
+<script type="module">
+const byId = id => document.getElementById(id);
+const video = byId('video');
+const overlay = byId('overlay');
+const mapCanvas = byId('map-canvas');
+const calDialog = byId('cal-dialog');
+const participants = byId('participants');
+const eyeControl = byId('eyes');
+const mirrorControl = byId('mirror');
+const trailControl = byId('trail');
+const deviceControl = byId('device');
+const MAX_FACES = 4;
+const COLORS = ['#d7fb8b', '#8ee0ff', '#fcb7de', '#ffd389'];
+const LIBRARY = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const TARGETS = [
+  [.50,.50], [.12,.22], [.88,.78], [.88,.22], [.12,.78],
+  [.50,.22], [.88,.50], [.50,.78], [.12,.50], [.30,.37], [.70,.64]
+];
+const GRID_TARGET_COUNT = 9;
+const EYES = [
+  { corners: [33,133], lids: [159,145], iris: 468 },
+  { corners: [362,263], lids: [386,374], iris: 473 }
+];
+const state = {
+  phase: 'idle', token: 0, stream: null, raf: 0, tracks: [],
+  nextId: 1, faces: [], calibration: null,
+  model: null, files: null, delegate: null, videoTime: -1,
+  nextRun: 0, analysisInterval: 75, lastPaint: 0, rateStart: 0, rateCount: 0
+};
+const rows = new Map();
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const mix = (a, b, t) => a + (b - a) * t;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const blend = (a, b, t) => ({ x: mix(a.x,b.x,t), y: mix(a.y,b.y,t) });
+const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function setPhase(phase, label) {
+  state.phase = phase;
+  const status = byId('status');
+  status.dataset.state = phase;
+  setText(status, label);
+  byId('start').disabled = phase === 'live' || phase === 'loading';
+  byId('stop').disabled = phase === 'idle' || phase === 'error';
+  byId('idle').hidden = !video.hidden;
+  setText(byId('idle-title'), label);
+  setText(byId('idle-copy'), phase === 'loading'
+    ? 'Permite el acceso a la cámara en tu navegador.'
+    : 'Activa la cámara para ver las líneas de mirada sobre el video.');
+}
+
+function notify(message = '') {
+  const box = byId('notice');
+  setText(box, message);
+  box.hidden = !message;
+  if (message && document.body.classList.contains('theater')) setTheater(false);
+}
+
+function cameraMessage(error) {
+  switch (error?.name) {
+    case 'NotAllowedError':
+    case 'SecurityError': return 'Permite el acceso a la cámara en el navegador y vuelve a activarla. Si estás en una vista previa, abre la página directamente.';
+    case 'NotFoundError': return 'No se encontró una cámara disponible. Conecta una o elige otro dispositivo.';
+    case 'NotReadableError':
+    case 'AbortError': return 'La cámara está ocupada o el sistema impidió abrirla. Cierra la otra app o revisa los permisos del sistema.';
+    case 'OverconstrainedError': return 'El dispositivo elegido ya no está disponible. Selecciona otra cámara e inténtalo de nuevo.';
+    default: return 'No se pudo abrir la cámara. Comprueba la conexión y los permisos del dispositivo.';
+  }
+}
+
+async function refreshDevices() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const selected = deviceControl.value;
+    const cameras = devices.filter(device => device.kind === 'videoinput' && device.deviceId);
+    deviceControl.replaceChildren(new Option('Cámara predeterminada', ''));
+    cameras.forEach((camera, index) => deviceControl.add(new Option(camera.label || `Cámara ${index + 1}`, camera.deviceId)));
+    if (cameras.some(camera => camera.deviceId === selected)) deviceControl.value = selected;
+  } catch {
+    // The default camera remains usable if device enumeration is blocked.
+  }
+}
+
+async function createLandmarker(delegate) {
+  if (!state.files) {
+    const api = await import(`${LIBRARY}/vision_bundle.mjs`);
+    const files = await api.FilesetResolver.forVisionTasks(`${LIBRARY}/wasm`);
+    state.files = { Landmarker: api.FaceLandmarker, files };
+  }
+  const { Landmarker, files } = state.files;
+  return Landmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: MODEL, delegate },
+    runningMode: 'VIDEO',
+    numFaces: MAX_FACES,
+    minFaceDetectionConfidence: .55,
+    minFacePresenceConfidence: .55,
+    minTrackingConfidence: .55,
+    outputFacialTransformationMatrixes: true
+  });
+}
+
+function stopSession(phase = 'idle', label = 'Cámara apagada') {
+  state.token++;
+  cancelAnimationFrame(state.raf);
+  state.stream?.getTracks().forEach(track => track.stop());
+  state.stream = null;
+  video.pause();
+  video.srcObject = null;
+  video.hidden = true;
+  overlay.hidden = true;
+  state.tracks = [];
+  state.faces = [];
+  state.nextId = 1;
+  state.videoTime = -1;
+  state.nextRun = 0;
+  state.analysisInterval = 75;
+  state.rateStart = 0;
+  state.rateCount = 0;
+  state.lastPaint = 0;
+  endCalibration();
+  setText(byId('fps'), '— análisis/s');
+  byId('feed-hint').hidden = true;
+  setPhase(phase, label);
+  paint();
+  updateSidebar();
+}
+
+async function startCamera() {
+  stopSession();
+  notify();
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    setPhase('error', 'Cámara no disponible');
+    notify('Abre la app desde una página HTTPS o desde localhost para permitir el acceso a la cámara.');
+    return;
+  }
+
+  const token = state.token;
+  const deviceId = deviceControl.value;
+  setPhase('loading', 'Abriendo cámara');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        width: { ideal: 960 }, height: { ideal: 720 },
+        frameRate: { ideal: 30, max: 30 },
+        ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'user' } })
+      }
+    });
+    if (token !== state.token) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    state.stream = stream;
+    stream.getVideoTracks()[0].addEventListener('ended', () => {
+      if (token !== state.token) return;
+      stopSession('error', 'Cámara desconectada');
+      notify('Se perdió el acceso a la cámara. Revisa el dispositivo y vuelve a activarla.');
+    }, { once: true });
+    video.srcObject = stream;
+    await video.play();
+    if (token !== state.token) return;
+    video.hidden = false;
+    overlay.hidden = false;
+    setPhase('loading', 'Cargando seguimiento');
+    refreshDevices();
+  } catch (error) {
+    if (token !== state.token) return;
+    stopSession('error', 'Cámara no disponible');
+    notify(cameraMessage(error));
+    return;
+  }
+
+  if (state.model) {
+    setPhase('live', 'Cámara en vivo');
+    state.raf = requestAnimationFrame(tick);
+    return;
+  }
+  await initializeTracking(token);
+}
+
+async function initializeTracking(token, preferred = 'GPU') {
+  const deadline = setTimeout(() => {
+    if (token !== state.token || state.phase !== 'loading') return;
+    stopSession('error', 'Seguimiento no disponible');
+    notify('El modelo tardó demasiado en cargar. Comprueba tu conexión y vuelve a activar la cámara.');
+  }, 25000);
+  try {
+    let delegate = preferred;
+    let engine;
+    try {
+      engine = await createLandmarker(delegate);
+    } catch (error) {
+      if (delegate === 'CPU' || token !== state.token) throw error;
+      delegate = 'CPU';
+      engine = await createLandmarker(delegate);
+    }
+    if (token !== state.token) {
+      engine.close();
+      return;
+    }
+    state.model = engine;
+    state.delegate = delegate;
+    setPhase('live', 'Cámara en vivo');
+    state.raf = requestAnimationFrame(tick);
+  } catch (error) {
+    if (token !== state.token) return;
+    console.error(error);
+    stopSession('error', 'Seguimiento no disponible');
+    notify('No se pudo cargar el modelo de mirada. Comprueba la conexión a internet y vuelve a intentar.');
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+// Eye coordinates are measured in pixel-aspect-correct units and de-rotated
+// by each eye's corner axis. The mirrored view is only applied to the drawing.
+function measureEye(points, definition) {
+  let [a, b] = definition.corners.map(index => points[index]);
+  if (a.x > b.x) [a,b] = [b,a];
+  const top = points[definition.lids[0]];
+  const bottom = points[definition.lids[1]];
+  const iris = points[definition.iris];
+  const width = dist(a,b);
+  const center = blend(a,b,.5);
+  const lidCenter = blend(top,bottom,.5);
+  const ux = (b.x-a.x) / width;
+  const uy = (b.y-a.y) / width;
+  const x = ((iris.x-center.x)*ux + (iris.y-center.y)*uy) / width;
+  const y = (-(iris.x-lidCenter.x)*uy + (iris.y-lidCenter.y)*ux) / width;
+  const openness = (-(bottom.x-top.x)*uy + (bottom.y-top.y)*ux) / width;
+  const onFrame = iris.x > 4 && iris.y > 4 && iris.x < video.videoWidth - 4 && iris.y < video.videoHeight - 4;
+  return { iris, width, x, y, valid: onFrame && width >= 15 && openness > .095 && Math.abs(x) < .44 && Math.abs(y) < .23 };
+}
+
+function readPose(matrix) {
+  const m = matrix?.data;
+  if (!m || m.length !== 16) return { yaw: 0, pitch: 0 };
+  // MediaPipe's Face Geometry serializes the pose in column-major order.
+  const x = m[8];
+  const y = m[9];
+  return { yaw: Math.atan2(x,m[10]), pitch: Math.atan2(-y,Math.hypot(x,m[10])) };
+}
+
+function readFaces(result) {
+  return result.faceLandmarks.flatMap((landmarks, index) => {
+    if (landmarks.length < 478) return [];
+    const points = landmarks.map(point => ({ x: point.x * video.videoWidth, y: point.y * video.videoHeight }));
+    const eyes = EYES.map(def => measureEye(points,def));
+    const { yaw, pitch } = readPose(result.facialTransformationMatrixes?.[index]);
+    const validEyes = eyes.filter(eye => eye.valid);
+    const center = blend(points[234],points[454],.5);
+    const scale = dist(points[234],points[454]);
+    const visible = validEyes.length > 0 && Math.abs(yaw) < 1.05 && Math.abs(pitch) < .8;
+    const ix = visible ? mean(validEyes.map(eye => eye.x)) : 0;
+    const iy = visible ? mean(validEyes.map(eye => eye.y)) : 0;
+    // For the uncalibrated arrow, combine approximate eye deflection with head pose.
+    const aim = { x: clamp(yaw + 2.9 * ix,-1.5,1.5), y: clamp(pitch + 3.5 * (iy + .025),-1.2,1.2) };
+    return [{
+      center, scale, visible, aim, eyes, origin: blend(eyes[0].iris,eyes[1].iris,.5),
+      features: [ix, iy, yaw, pitch],
+      ready: validEyes.length === 2 && Math.abs(yaw) < .52 && Math.abs(pitch) < .52
+    }];
+  });
+}
+
+function updateTracks(detections, now) {
+  const retention = Math.max(620,state.analysisInterval * 2.3);
+  const tracks = state.tracks.filter(track => now - track.seen < retention);
+  const matches = [];
+  detections.forEach((face, index) => {
+    tracks.forEach(track => {
+      const ratio = face.scale / track.scale;
+      const distance = dist(track.center,face.center);
+      const limit = Math.max(24, track.scale * .62);
+      if (distance < limit && ratio > .55 && ratio < 1.8) matches.push({ index, track, cost: distance / limit + .35 * Math.abs(Math.log(ratio)) });
+    });
+  });
+  matches.sort((a,b) => a.cost - b.cost);
+  const used = new Set();
+  const assigned = new Map();
+  for (const { index, track } of matches) {
+    if (used.has(track) || assigned.has(index)) continue;
+    used.add(track);
+    assigned.set(index,track);
+  }
+  const occupiedColors = new Set();
+  for (const track of assigned.values()) {
+    if (occupiedColors.has(track.color)) track.color = COLORS.find(color => !occupiedColors.has(color));
+    occupiedColors.add(track.color);
+  }
+  const current = detections.map((face,index) => {
+    let track = assigned.get(index);
+    if (!track) {
+      const color = COLORS.find(item => !occupiedColors.has(item));
+      occupiedColors.add(color);
+      track = { id: state.nextId++, seen: now, color, history: [], mapHistory: [], mapPoint: null, profile: null };
+    }
+    const adjacent = detections.some((other, otherIndex) =>
+      otherIndex !== index && dist(other.center,face.center) < .57 * Math.min(face.scale,other.scale)
+    );
+    const wasVisible = track.visible && now - track.seen < Math.max(260,state.analysisInterval * 1.4);
+    const aim = wasVisible ? blend(track.aim,face.aim,.31) : face.aim;
+    const origin = wasVisible ? blend(track.origin,face.origin,.68) : face.origin;
+    if (!face.visible || adjacent) {
+      track.history = [];
+      track.mapHistory = [];
+      track.mapPoint = null;
+    }
+    if (adjacent) track.profile = null;
+    Object.assign(track, face, { seen: now, aim, origin, ready: face.ready && !adjacent });
+    if (face.visible && !adjacent) {
+      // Histories are short, session-only and cleared when the signal is lost.
+      track.history = track.history.filter(point => now - point.time < 850);
+      track.history.push({ aim, time: now });
+      if (track.profile && face.ready) {
+        let screen = predict(track.profile.model,face.features);
+        if (Math.abs(aim.x) > 1.25 || Math.abs(aim.y) > 1.05) screen = null;
+        track.mapPoint = screen && (track.mapPoint ? blend(track.mapPoint,screen,.34) : screen);
+        track.mapHistory = track.mapHistory.filter(point => now - point.time < 850);
+        if (track.mapPoint) track.mapHistory.push({ point: track.mapPoint, time: now });
+      } else {
+        track.mapPoint = null;
+        track.mapHistory = [];
+      }
+    }
+    return track;
+  });
+  state.tracks = [...current, ...tracks.filter(track => !used.has(track)).map(track => {
+    track.history = [];
+    track.mapHistory = [];
+    track.mapPoint = null;
+    if (now - track.seen > Math.max(240,state.analysisInterval * 1.35)) track.profile = null;
+    track.visible = false;
+    return track;
+  })];
+  state.faces = current.sort((a,b) => a.id - b.id);
+}
+
+function tick(now) {
+  if (state.phase !== 'live') return;
+  if (video.readyState >= 2 && video.currentTime !== state.videoTime && now >= state.nextRun) {
+    const started = performance.now();
+    let finished;
+    state.videoTime = video.currentTime;
+    try {
+      const result = state.model.detectForVideo(video, started);
+      const faces = readFaces(result);
+      finished = performance.now();
+      const interval = Math.max(50,(finished-started)*1.36);
+      state.analysisInterval = Math.max(interval, state.analysisInterval * .8);
+      updateTracks(faces,finished);
+    } catch (error) {
+      console.error(error);
+      const tryCpu = state.delegate === 'GPU';
+      try { state.model.close(); } catch {}
+      state.model = null;
+      if (tryCpu) {
+        setPhase('loading', 'Reiniciando seguimiento');
+        byId('feed-hint').hidden = false;
+        setText(byId('feed-hint'), 'Cargando el modo de compatibilidad…');
+        endCalibration();
+        initializeTracking(state.token,'CPU');
+      } else {
+        stopSession('error', 'Seguimiento interrumpido');
+        const graphicsError = /webgl|activetexture|gpu service/i.test(error?.message || '');
+        notify(graphicsError
+          ? 'El motor de seguimiento necesita WebGL. Prueba con un navegador actualizado y activa la aceleración gráfica.'
+          : 'El navegador interrumpió el análisis. Vuelve a activar la cámara para reiniciar el seguimiento.');
+      }
+      return;
+    }
+    state.nextRun = started + state.analysisInterval;
+    state.rateCount++;
+    if (!state.rateStart) state.rateStart = now;
+    if (now - state.rateStart > 950) {
+      const rate = Math.round(1000 * state.rateCount / (now - state.rateStart));
+      setText(byId('fps'), `${rate} análisis/s`);
+      state.rateStart = now;
+      state.rateCount = 0;
+    }
+    advanceCalibration(finished);
+    updateSidebar();
+    state.lastPaint = finished;
+    paint(finished);
+  } else if (state.faces.length && now - state.lastPaint > Math.max(650,state.analysisInterval*2.3)) {
+    state.faces = [];
+    state.tracks = [];
+    updateSidebar();
+    paint(now);
+  }
+  if (state.calibration?.index >= 0 && now - state.calibration.lastValid > 8000) {
+    endCalibration('Se perdió la vista de ambos ojos. Vuelve a calibrar con el rostro centrado y visible.');
+  }
+  state.raf = requestAnimationFrame(tick);
+}
+
+function surface(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const w = rect.width;
+  const h = rect.height;
+  if (!w || !h) return null;
+  const resolution = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelW = Math.round(w * resolution);
+  const pixelH = Math.round(h * resolution);
+  if (canvas.width !== pixelW || canvas.height !== pixelH) {
+    canvas.width = pixelW;
+    canvas.height = pixelH;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(pixelW / w, 0, 0, pixelH / h, 0, 0);
+  ctx.clearRect(0,0,w,h);
+  return { ctx,w,h };
+}
+
+function dot(ctx,x,y,r) {
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,Math.PI*2);
+}
+
+function ribbon(ctx, points, color, now) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.6;
+  for (let i=1; i<points.length; i++) {
+    ctx.globalAlpha = .56 * clamp(1 - (now-points[i].time)/850,0,1);
+    ctx.beginPath();
+    ctx.moveTo(points[i-1].x,points[i-1].y);
+    ctx.lineTo(points[i].x,points[i].y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function cameraGeometry(w,h) {
+  const fit = Math.min(w/video.videoWidth,h/video.videoHeight);
+  const dw = video.videoWidth * fit;
+  const dh = video.videoHeight * fit;
+  const left = (w-dw)/2;
+  const top = (h-dh)/2;
+  const mirror = mirrorControl.checked;
+  const offset = point => ({ x: left + (mirror ? dw-point.x*fit : point.x*fit), y: top+point.y*fit });
+  return { fit, dw, dh, left, top, mirror, offset };
+}
+
+function drawCamera(now) {
+  const surfaceData = surface(overlay);
+  if (!surfaceData || !video.videoWidth || !state.faces.length) return;
+  const { ctx,w,h } = surfaceData;
+  const { fit,dw,dh,left,top,mirror,offset } = cameraGeometry(w,h);
+  const direction = mirror ? -1 : 1;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left,top,dw,dh);
+  ctx.clip();
+  for (const face of state.faces) {
+    const from = offset(face.origin);
+    const span = Math.min(dw,dh) * .41;
+    const endpoint = aim => ({
+      x: clamp(from.x + direction * aim.x * span,left+7,left+dw-7),
+      y: clamp(from.y + aim.y * span,top+7,top+dh-7)
+    });
+    ctx.fillStyle = face.color;
+    ctx.strokeStyle = face.color;
+    ctx.lineWidth = 1.6;
+    if (eyeControl.checked) {
+      for (const eye of face.eyes) {
+        if (!eye.valid) continue;
+        const {x,y} = offset(eye.iris);
+        dot(ctx,x,y,clamp(eye.width*fit*.2,3,9));
+        ctx.stroke();
+      }
+    }
+    if (face.visible) {
+      const to = endpoint(face.aim);
+      const length = dist(from,to);
+      if (trailControl.checked) {
+        ribbon(ctx,face.history.map(item => ({ ...endpoint(item.aim), time: item.time })),face.color,now);
+      }
+      if (length > 6) {
+        const angle = Math.atan2(to.y-from.y,to.x-from.x);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(from.x,from.y);
+        ctx.lineTo(to.x,to.y);
+        ctx.lineTo(to.x - 9*Math.cos(angle-.52),to.y - 9*Math.sin(angle-.52));
+        ctx.moveTo(to.x,to.y);
+        ctx.lineTo(to.x - 9*Math.cos(angle+.52),to.y - 9*Math.sin(angle+.52));
+        ctx.strokeStyle = '#0b1210cf';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = face.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      dot(ctx,to.x,to.y,length <= 6 ? 7 : 3.3);
+      if (length <= 6) ctx.stroke();
+      else ctx.fill();
+    }
+    if (dw < 92 || dh < 60) continue;
+    const label = `Persona ${face.id}`;
+    ctx.font = '600 12px system-ui, sans-serif';
+    const tagWidth = ctx.measureText(label).width+14;
+    const tx = clamp(from.x - tagWidth/2,left+3,left+dw-tagWidth-3);
+    const ty = clamp(from.y - Math.max(30,face.scale*fit*.29),top+3,top+dh-23);
+    ctx.fillStyle = '#091310e8';
+    ctx.fillRect(tx,ty,tagWidth,21);
+    ctx.fillStyle = face.color;
+    ctx.fillText(label,tx+7,ty+14);
+  }
+  ctx.restore();
+}
+
+const inScreen = point => point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
+function drawMap(now) {
+  const surfaceData = surface(mapCanvas);
+  if (!surfaceData) return;
+  const { ctx,w,h } = surfaceData;
+  const offset = point => ({ x: 8+clamp(point.x,0,1)*(w-16), y: 8+clamp(point.y,0,1)*(h-16) });
+  for (const face of state.faces) {
+    if (!face.mapPoint) continue;
+    const point = offset(face.mapPoint);
+    if (trailControl.checked) {
+      ribbon(ctx,face.mapHistory.map(item => ({ ...offset(item.point), time: item.time })),face.color,now);
+    }
+    ctx.strokeStyle = face.color;
+    ctx.fillStyle = face.color;
+    ctx.lineWidth = 1.6;
+    dot(ctx,point.x,point.y,6);
+    ctx.stroke();
+    if (inScreen(face.mapPoint)) {
+      dot(ctx,point.x,point.y,2.5);
+      ctx.fill();
+    }
+  }
+}
+
+function paint(now = performance.now()) {
+  drawCamera(now);
+  drawMap(now);
+}
+
+function directionLabel({ x,y }, thresholdX, thresholdY) {
+  const horizontal = x < -thresholdX ? 'izquierda' : x > thresholdX ? 'derecha' : '';
+  const vertical = y < -thresholdY ? 'arriba' : y > thresholdY ? 'abajo' : '';
+  if (vertical && horizontal) return `${vertical} a la ${horizontal}`;
+  return vertical || horizontal || 'centro';
+}
+
+function cameraDirection(face) {
+  const x = face.aim.x * (mirrorControl.checked ? -1 : 1);
+  return directionLabel({x,y:face.aim.y},.13,.13);
+}
+
+function personNote(face) {
+  if (!face.visible) return 'Ojos no visibles';
+  if (face.profile && face.mapPoint) {
+    return inScreen(face.mapPoint)
+      ? `Pantalla: ${directionLabel({x:face.mapPoint.x-.5,y:face.mapPoint.y-.5},1/6,1/6)}`
+      : 'Pantalla: fuera del área';
+  }
+  if (face.profile) return 'Mirada fuera de rango';
+  return `Cámara: ${cameraDirection(face)}`;
+}
+
+function updateSidebar() {
+  setText(byId('count'), `${state.faces.length} / ${MAX_FACES}`);
+  const empty = byId('empty');
+  empty.hidden = state.faces.length > 0;
+  if (!empty.hidden) {
+    setText(empty, state.phase === 'live'
+      ? 'Aún no hay participantes visibles.'
+      : 'Activa la cámara para detectar hasta cuatro personas.');
+  }
+  const currentIds = new Set(state.faces.map(face => face.id));
+  for (const [id,row] of rows) {
+    if (currentIds.has(id)) continue;
+    row.element.remove();
+    rows.delete(id);
+  }
+  for (const face of state.faces) {
+    let row = rows.get(face.id);
+    if (!row) {
+      const element = document.createElement('div');
+      element.className = 'participant';
+      const marker = document.createElement('span');
+      marker.className = 'person-dot';
+      marker.setAttribute('aria-hidden','true');
+      const info = document.createElement('div');
+      const name = document.createElement('span');
+      name.className = 'person-name';
+      name.textContent = `Persona ${face.id}`;
+      const note = document.createElement('span');
+      note.className = 'person-note';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn';
+      button.addEventListener('click', () => openCalibration(face.id));
+      info.append(name,note);
+      element.append(marker,info,button);
+      participants.append(element);
+      row = { element,note,button };
+      rows.set(face.id,row);
+    }
+    row.element.style.setProperty('--person',face.color);
+    setText(row.note,personNote(face));
+    setText(row.button,face.profile ? 'Recalibrar' : 'Calibrar');
+    row.button.setAttribute('aria-label',`${row.button.textContent} persona ${face.id}`);
+    row.button.disabled = !face.ready;
+  }
+  const hint = byId('feed-hint');
+  const usable = state.faces.some(face => face.visible);
+  hint.hidden = state.phase !== 'live' || usable;
+  if (!hint.hidden) setText(hint,state.faces.length
+    ? 'Mira de frente y procura que se vean ambos ojos.'
+    : 'Coloca tu rostro frente a la cámara con buena luz.');
+  setText(byId('map-caption'), state.faces.some(face => face.profile)
+    ? 'Cada punto indica la zona de pantalla estimada.'
+    : 'Calibra a un participante para ver su mirada aquí.');
+}
+
+// Fit an affine model with regularization. Features are scaled so iris
+// displacement and head angles use comparable penalties.
+function fitCalibration(samples) {
+  const n = samples[0].features.length;
+  const center = Array.from({ length: n }, (_,i) => mean(samples.map(sample => sample.features[i])));
+  const floors = [.012,.008,.045,.045];
+  const scale = center.map((avg,i) => Math.max(floors[i],Math.sqrt(mean(samples.map(sample => (sample.features[i]-avg)**2)))));
+  const size = n+1;
+  const system = Array.from({ length: size }, () => Array(size+2).fill(0));
+  samples.forEach(sample => {
+    const features = [1,...sample.features.map((value,i) => (value-center[i])/scale[i])];
+    features.forEach((value,i) => {
+      features.forEach((other,j) => { system[i][j] += value*other; });
+      system[i][size] += value*sample.target.x;
+      system[i][size+1] += value*sample.target.y;
+    });
+  });
+  for (let i=1; i<size; i++) system[i][i] += .30;
+  for (let col=0; col<size; col++) {
+    let pivot = col;
+    for (let r=col+1; r<size; r++) {
+      if (Math.abs(system[r][col]) > Math.abs(system[pivot][col])) pivot = r;
+    }
+    [system[col],system[pivot]] = [system[pivot],system[col]];
+    const div = system[col][col];
+    if (Math.abs(div) < 1e-8) return null;
+    system[col] = system[col].map(value => value/div);
+    for (let r=0; r<size; r++) {
+      if (r === col) continue;
+      const multiplier = system[r][col];
+      system[r] = system[r].map((value,j) => value-multiplier*system[col][j]);
+    }
+  }
+  return { center,scale,wx:system.map(row => row[size]),wy:system.map(row => row[size+1]) };
+}
+
+function predict(model,features) {
+  const values = [1,...features.map((feature,i) => (feature-model.center[i])/model.scale[i])];
+  return {
+    x: values.reduce((sum,value,i) => sum+value*model.wx[i],0),
+    y: values.reduce((sum,value,i) => sum+value*model.wy[i],0)
+  };
+}
+
+function viewport() {
+  return { w: document.documentElement.clientWidth, h: window.innerHeight };
+}
+
+function openCalibration(id) {
+  const face = state.faces.find(item => item.id === id);
+  if (!face?.ready || state.calibration) return;
+  notify();
+  calDialog.showModal();
+  const bounds = calDialog.getBoundingClientRect();
+  state.calibration = {
+    id, index: -1, samples: [], buffer: [], since: 0, lastValid: performance.now(), size: viewport(),
+    targets: TARGETS.map(([x,y]) => ({
+      x: clamp(x, 28 / bounds.width, 1-28 / bounds.width),
+      y: clamp(y, 59 / bounds.height, 1-36 / bounds.height)
+    }))
+  };
+  setText(byId('cal-heading'), `Calibración · Persona ${id}`);
+  byId('cal-intro').hidden = false;
+  byId('cal-target').hidden = true;
+  setText(byId('cal-note'),'');
+  byId('begin-cal').focus();
+}
+
+function showTarget(now) {
+  const cal = state.calibration;
+  const target = cal.targets[cal.index];
+  const dotNode = byId('cal-target');
+  dotNode.style.left = `${target.x * 100}%`;
+  dotNode.style.top = `${target.y * 100}%`;
+  dotNode.hidden = false;
+  dotNode.classList.remove('waiting');
+  cal.since = now;
+  cal.lastValid = now;
+  cal.buffer = [];
+  setText(byId('cal-note'),cal.index < GRID_TARGET_COUNT
+    ? `Calibración ${cal.index+1} de ${GRID_TARGET_COUNT}. Mira el punto.`
+    : `Comprobación ${cal.index-GRID_TARGET_COUNT+1} de 2. Mira el punto.`);
+}
+
+function endCalibration(message = '') {
+  state.calibration = null;
+  if (calDialog.open) calDialog.close();
+  if (message) notify(message);
+}
+
+function finishCalibration(face, cal) {
+  const training = cal.samples.slice(0,GRID_TARGET_COUNT);
+  const check = cal.samples.slice(GRID_TARGET_COUNT);
+  const model = fitCalibration(training);
+  const diagonal = Math.hypot(cal.size.w,cal.size.h);
+  const errors = data => data.map(sample => {
+    const point = predict(model,sample.features);
+    return Math.hypot((point.x-sample.target.x)*cal.size.w,(point.y-sample.target.y)*cal.size.h) / diagonal;
+  });
+  if (!model || mean(errors(training)) > .17 || Math.max(...errors(check)) > .26) {
+    endCalibration('La comprobación no fue estable. Vuelve a calibrar de frente, con buena luz, y sigue cada punto hasta que cambie.');
+    return;
+  }
+  face.profile = { model, size: cal.size };
+  face.mapPoint = null;
+  face.mapHistory = [];
+  endCalibration();
+  updateSidebar();
+}
+
+function advanceCalibration(now) {
+  const cal = state.calibration;
+  if (!cal || cal.index < 0) return;
+  const face = state.faces.find(item => item.id === cal.id);
+  const dotNode = byId('cal-target');
+  if (!face?.ready) {
+    if (now - cal.lastValid > 8000) {
+      endCalibration('Se perdió la vista de ambos ojos. Vuelve a calibrar con el rostro centrado y visible.');
+      return;
+    }
+    if (now - cal.lastValid > 260) {
+      cal.since = now;
+      cal.buffer = [];
+      dotNode.classList.add('waiting');
+      setText(byId('cal-note'),'Deja ambos ojos visibles para continuar.');
+    }
+    return;
+  }
+  if (dotNode.classList.contains('waiting')) showTarget(now);
+  cal.lastValid = now;
+  if (now - cal.since < 425) return;
+  cal.buffer.push(face.features);
+  if (cal.buffer.length < 6 || now - cal.since < 935) return;
+  const features = face.features.map((_,index) => {
+    const sorted = cal.buffer.map(values => values[index]).sort((a,b) => a-b);
+    return (sorted[Math.floor((sorted.length-1)/2)] + sorted[Math.floor(sorted.length/2)]) / 2;
+  });
+  cal.samples.push({ features,target:cal.targets[cal.index] });
+  cal.index++;
+  if (cal.index === cal.targets.length) finishCalibration(face,cal);
+  else showTarget(now);
+}
+
+function setTheater(on) {
+  document.body.classList.toggle('theater',on);
+  byId('camera-panel').classList.toggle('theater',on);
+  const button = byId('expand');
+  button.setAttribute('aria-pressed',String(on));
+  const label = on ? 'Salir de cámara ampliada' : 'Ampliar cámara';
+  button.setAttribute('aria-label',label);
+  button.title = label;
+}
+
+function handleResize() {
+  const size = viewport();
+  const moved = prior => Math.abs(size.w-prior.w) > 24 || Math.abs(size.h-prior.h) > 24;
+  if (state.calibration && moved(state.calibration.size)) {
+    endCalibration('Cambió el tamaño de la pantalla. Vuelve a calibrar con la orientación actual.');
+  }
+  let invalidated = false;
+  for (const face of state.tracks) {
+    if (!face.profile || !moved(face.profile.size)) continue;
+    face.profile = null;
+    face.mapPoint = null;
+    face.mapHistory = [];
+    invalidated = true;
+  }
+  if (invalidated) updateSidebar();
+  paint();
+}
+
+byId('start').addEventListener('click',startCamera);
+byId('stop').addEventListener('click',() => { stopSession(); notify(); });
+deviceControl.addEventListener('change', () => {
+  if (state.phase === 'live' || state.phase === 'loading') startCamera();
+});
+byId('expand').addEventListener('click',() => setTheater(!document.body.classList.contains('theater')));
+document.addEventListener('keydown',event => {
+  if (event.key === 'Escape' && !calDialog.open && document.body.classList.contains('theater')) setTheater(false);
+});
+for (const control of [mirrorControl,trailControl,eyeControl]) {
+  control.addEventListener('change',() => {
+    video.classList.toggle('mirrored',mirrorControl.checked);
+    updateSidebar();
+    paint();
+  });
+}
+byId('begin-cal').addEventListener('click',() => {
+  if (!state.calibration) return;
+  byId('cal-intro').hidden = true;
+  byId('cancel-cal').focus();
+  state.calibration.index = 0;
+  showTarget(performance.now());
+});
+byId('cancel-cal').addEventListener('click',() => endCalibration());
+calDialog.addEventListener('cancel',event => { event.preventDefault(); endCalibration(); });
+navigator.mediaDevices?.addEventListener?.('devicechange',refreshDevices);
+window.addEventListener('resize',handleResize);
+window.addEventListener('pagehide',() => stopSession());
+const observer = new ResizeObserver(() => paint());
+observer.observe(byId('stage'));
+observer.observe(byId('map'));
+refreshDevices();
+</script>
+</body>
+</html>
